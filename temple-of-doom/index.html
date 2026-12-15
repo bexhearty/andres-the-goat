@@ -17,7 +17,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 <div id="btns"><button id="bS">🗡️</button><button id="bB">🏹</button><button id="bH">🛡️</button></div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-const R=24,SPEED=300,WW=2400,WH=1600;
+const R=24,SPEED=300;let WW=2400,WH=1600,inside=false,crown=false,outPos=null;
 const cam={x:0,y:0};
 let W=0,H=0,dpr=1;
 const ball={x:0,y:0};
@@ -194,7 +194,70 @@ function inWater(x,y){
 }
 const TX=WW/2,TY=440;
 function inTemple(x,y){return x>TX-175&&x<TX+175&&y>TY-175&&y<TY-10&&!(Math.abs(x-TX)<38&&y>TY-130)}
-function blocked(x,y){return inWater(x,y)||inTemple(x,y)}
+const IW=1000,IH=700,COLS=[[250,260],[750,260],[250,480],[750,480]];
+function inBlocked(x,y){
+  if(x>440&&x<560&&y>130&&y<215)return true;
+  for(const c of COLS)if(Math.hypot(x-c[0],y-c[1])<30)return true;
+  return false;
+}
+function blocked(x,y){return inside?inBlocked(x,y):(inWater(x,y)||inTemple(x,y))}
+const floorTex=(()=>{const c=document.createElement('canvas');c.width=c.height=120;const g=c.getContext('2d');
+  g.fillStyle='#8c8472';g.fillRect(0,0,120,120);
+  let r=5;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+  for(let i=0;i<500;i++){g.fillStyle='rgba('+(rnd()<.5?'0,0,0':'255,255,255')+','+(rnd()*.07)+')';g.fillRect(rnd()*120,rnd()*120,2+rnd()*6,2+rnd()*6)}
+  g.strokeStyle='rgba(30,25,15,.6)';g.lineWidth=3;g.strokeRect(0,0,120,120);
+  return c})();
+function enter(){outPos={x:ball.x,y:ball.y};inside=true;WW=IW;WH=IH;ball.x=IW/2;ball.y=IH-110;face={x:0,y:-1};arrows=[];target=null}
+function leave(){inside=false;WW=2400;WH=1600;ball.x=TX;ball.y=TY+45;face={x:0,y:1};arrows=[];target=null}
+function drawInside(){
+  ctx.fillStyle=ctx.createPattern(floorTex,'repeat');ctx.fillRect(0,0,IW,IH);
+  // carpet
+  const cg=ctx.createLinearGradient(440,0,560,0);cg.addColorStop(0,'#6e1414');cg.addColorStop(.5,'#a52424');cg.addColorStop(1,'#6e1414');
+  ctx.fillStyle=cg;ctx.fillRect(440,200,120,IH-200);
+  ctx.strokeStyle='#d9a920';ctx.lineWidth=4;ctx.strokeRect(446,206,108,IH-206);
+  // back wall
+  const wg=ctx.createLinearGradient(0,0,0,110);wg.addColorStop(0,'#3a342a');wg.addColorStop(1,'#6b634f');
+  ctx.fillStyle=wg;ctx.fillRect(0,0,IW,110);
+  ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=2;
+  for(let y=22;y<110;y+=22){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(IW,y);ctx.stroke();for(let x=((y/22)%2)*30;x<IW;x+=60){ctx.beginPath();ctx.moveTo(x,y-22);ctx.lineTo(x,y);ctx.stroke()}}
+  // side & bottom walls
+  ctx.fillStyle='#4a4435';ctx.fillRect(0,0,36,IH);ctx.fillRect(IW-36,0,36,IH);
+  ctx.fillRect(0,IH-36,IW/2-60,36);ctx.fillRect(IW/2+60,IH-36,IW/2-60,36);
+  const dl=ctx.createLinearGradient(0,IH-40,0,IH);dl.addColorStop(0,'#fff6c8');dl.addColorStop(1,'#ffffff');
+  ctx.fillStyle=dl;ctx.fillRect(IW/2-60,IH-36,120,36);
+  // wall hieroglyphs
+  ctx.fillStyle='rgba(20,15,5,.55)';for(let x=70;x<IW-60;x+=70){ctx.fillRect(x,40,18,10);ctx.fillRect(x+4,56,10,22)}
+  // torches
+  for(const tx of [120,330,670,880]){
+    ctx.fillStyle='#4a3010';ctx.fillRect(tx-3,70,6,30);
+    const f=1+Math.sin(tm*14+tx)*.15;
+    const lg=ctx.createRadialGradient(tx,66,2,tx,66,130*f);lg.addColorStop(0,'rgba(255,170,60,.45)');lg.addColorStop(1,'rgba(255,170,60,0)');
+    ctx.fillStyle=lg;ctx.fillRect(tx-140,0,280,220);
+    ctx.fillStyle='#ff9a1f';ctx.beginPath();ctx.ellipse(tx,62,7*f,12*f,0,0,7);ctx.fill();
+    ctx.fillStyle='#ffe066';ctx.beginPath();ctx.ellipse(tx,65,3.5*f,7*f,0,0,7);ctx.fill();
+  }
+  // altar + treasure
+  shadow(500+10,222,80,12,.35);
+  const ag=ctx.createLinearGradient(0,130,0,215);ag.addColorStop(0,'#cfc3a3');ag.addColorStop(1,'#8f8160');
+  ctx.fillStyle=ag;ctx.fillRect(440,130,120,85);ctx.strokeStyle='#4a4030';ctx.lineWidth=3;ctx.strokeRect(440,130,120,85);
+  if(!crown){
+    const gl=ctx.createRadialGradient(500,110,2,500,110,60);gl.addColorStop(0,'rgba(255,230,100,.7)');gl.addColorStop(1,'rgba(255,230,100,0)');
+    ctx.fillStyle=gl;ctx.fillRect(430,50,140,120);
+    drawCrown(500,128+Math.sin(tm*3)*3,1.6);
+  }
+  // columns
+  for(const c of COLS){
+    shadow(c[0]+14,c[1]+26,34,10,.3);
+    const g=ctx.createLinearGradient(c[0]-24,0,c[0]+24,0);g.addColorStop(0,'#efe6cc');g.addColorStop(.6,'#c4b692');g.addColorStop(1,'#7e7254');
+    ctx.fillStyle=g;ctx.fillRect(c[0]-22,c[1]-90,44,115);
+    ctx.fillStyle='#ddd2b2';ctx.fillRect(c[0]-30,c[1]-100,60,14);ctx.fillRect(c[0]-30,c[1]+16,60,12);
+  }
+}
+function drawCrown(x,y,k){
+  ctx.fillStyle='#f2c230';ctx.strokeStyle='#8a6a10';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(x-12*k,y);ctx.lineTo(x-12*k,y-12*k);ctx.lineTo(x-6*k,y-6*k);ctx.lineTo(x,y-15*k);ctx.lineTo(x+6*k,y-6*k);ctx.lineTo(x+12*k,y-12*k);ctx.lineTo(x+12*k,y);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#d62828';ctx.beginPath();ctx.arc(x,y-5*k,2.2*k,0,7);ctx.fill();
+}
 const scenery=[];
 (function(){let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
   for(let i=0;i<320;i++){const x=rnd()*WW,y=rnd()*WH;
@@ -307,16 +370,19 @@ function frame(now){
     else{ball.x=px;ball.y=py}
   }
   if(Math.hypot(ball.x-px,ball.y-py)>.5)walk+=dt*12;else walk*=.8;
-  if(Math.abs(ball.x-TX)<38&&ball.y<TY-50&&ball.y>TY-125&&hp<3){hp=3;say('The temple healed you! ❤️')}
-  cam.x=Math.max(0,Math.min(WW-W,ball.x-W/2));cam.y=Math.max(0,Math.min(WH-H,ball.y-H/2));
+  if(!inside&&Math.abs(ball.x-TX)<38&&ball.y<TY-50&&ball.y>TY-125){enter();if(hp<3){hp=3;say('The temple healed you! ❤️')}else say('You are inside the temple!')}
+  else if(inside&&ball.y>IH-45&&Math.abs(ball.x-IW/2)<60)leave();
+  else if(inside&&!crown&&Math.hypot(ball.x-500,ball.y-228)<60){crown=true;say('You found the golden crown! 👑')}
+  cam.x=WW<=W?(WW-W)/2:Math.max(0,Math.min(WW-W,ball.x-W/2));cam.y=WH<=H?(WH-H)/2:Math.max(0,Math.min(WH-H,ball.y-H/2));
   ctx.fillStyle='#5aa84a';ctx.fillRect(0,0,W,H);
-  ctx.save();ctx.translate(-cam.x,-cam.y);drawWorld();
-  if(!chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<70){chest.open=true;got=true}
-  drawTemple();
-  drawChest();
+  ctx.save();ctx.translate(-cam.x,-cam.y);if(inside)ctx.clearRect(-9999,-9999,19999,19999),ctx.fillStyle='#0b0907',ctx.fillRect(cam.x-20,cam.y-20,W+40,H+40);else drawWorld();
+  if(!inside&&!chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<70){chest.open=true;got=true}
+  if(inside)drawInside();else{drawTemple();drawChest()}
   drawPerson(ball.x,ball.y+8);
-  if(got){drawGear(ball.x,ball.y+8);drawFx(dt);document.getElementById('btns').style.display='flex';updateMonster(dt);drawMonster()}
+  if(crown)drawCrown(ball.x,ball.y+8-52-Math.abs(Math.sin(walk))*2,1);
+  if(got){drawGear(ball.x,ball.y+8);drawFx(dt);document.getElementById('btns').style.display='flex';if(!inside){updateMonster(dt);drawMonster()}}
   ctx.restore();
+  if(inside){const px=ball.x-cam.x,py=ball.y-cam.y,g=ctx.createRadialGradient(px,py,60,px,py,Math.max(W,H)*.55);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.6)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
   {const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.4,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
   if(got)drawHud();
   if(chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<150){ctx.fillStyle='#fff';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText('Z/tap 🗡️ sword • X/tap 🏹 bow • hold C/🛡️ shield',W/2,40)}
