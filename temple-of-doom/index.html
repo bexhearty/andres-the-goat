@@ -7,10 +7,14 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#fff;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#btns{position:fixed;right:12px;bottom:12px;display:none;gap:10px;z-index:5}
+#btns button{width:72px;height:72px;font-size:34px;border-radius:50%;border:3px solid #222;background:#fff;touch-action:none}
+#btns button:active{background:#ddd}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="btns"><button id="bS">🗡️</button><button id="bB">🏹</button><button id="bH">🛡️</button></div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const R=24,SPEED=300;
@@ -76,6 +80,41 @@ function drawGear(x,y){
   ctx.strokeStyle='#ddd';ctx.lineWidth=1.5;ctx.beginPath();
   ctx.moveTo(x+4+34*Math.cos(-1.2),y-8+34*Math.sin(-1.2));ctx.lineTo(x+4+34*Math.cos(1.2),y-8+34*Math.sin(1.2));ctx.stroke();
 }
+let face={x:1,y:0},swing=0,arrows=[],guard=false;
+function sword(){if(got&&swing<=0)swing=.25}
+function shoot(){if(got&&arrows.length<6)arrows.push({x:ball.x,y:ball.y-10,vx:face.x*700,vy:face.y*700,t:1.2})}
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='z'||k===' '){sword();e.preventDefault()}
+  if(k==='x'){shoot()}
+  if(k==='c')guard=got;
+});
+window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='c')guard=false});
+function hold(id,down,up){const b=document.getElementById(id);
+  b.addEventListener('pointerdown',e=>{down();e.preventDefault();e.stopPropagation()});
+  if(up){['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,up))}}
+hold('bS',sword);hold('bB',shoot);hold('bH',()=>guard=true,()=>guard=false);
+function drawFx(dt){
+  const x=ball.x,y=ball.y-10,a=Math.atan2(face.y,face.x);
+  if(swing>0){
+    swing-=dt;const p=1-swing/.25;
+    ctx.strokeStyle='#cfd8e0';ctx.lineWidth=10;ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(x,y,60,a-1.2+p*0.8,a+0.4+p*0.8);ctx.stroke();
+  }
+  for(const r of arrows){
+    r.x+=r.vx*dt;r.y+=r.vy*dt;r.t-=dt;
+    const l=Math.hypot(r.vx,r.vy)||1,ux=r.vx/l,uy=r.vy/l;
+    ctx.strokeStyle='#5a3a12';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(r.x-ux*22,r.y-uy*22);ctx.lineTo(r.x,r.y);ctx.stroke();
+    ctx.fillStyle='#777';ctx.beginPath();ctx.arc(r.x,r.y,5,0,7);ctx.fill();
+  }
+  arrows=arrows.filter(r=>r.t>0&&r.x>-30&&r.x<W+30&&r.y>-30&&r.y<H+30);
+  if(guard){
+    const sx=x+face.x*40,sy=y+face.y*40;
+    ctx.fillStyle='#2f6fd6';ctx.strokeStyle='#14305f';ctx.lineWidth=4;
+    ctx.beginPath();ctx.ellipse(sx,sy,26,34,0,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#f2c230';ctx.beginPath();ctx.arc(sx,sy,7,0,7);ctx.fill();
+  }
+}
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
@@ -86,13 +125,15 @@ function frame(now){
     const vx=target.x-ball.x,vy=target.y-ball.y,d=Math.hypot(vx,vy),s=SPEED*1.5*dt;
     if(d<=s){ball.x=target.x;ball.y=target.y}else{ball.x+=vx/d*s;ball.y+=vy/d*s}
   }
+  if(dx||dy){const l=Math.hypot(dx,dy);face={x:dx/l,y:dy/l}}
+  else if(target){const vx=target.x-ball.x,vy=target.y-ball.y,d=Math.hypot(vx,vy);if(d>8)face={x:vx/d,y:vy/d}}
   clamp();
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
   if(!chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<70){chest.open=true;got=true}
   drawChest();
   drawPerson(ball.x,ball.y+8);
-  if(got)drawGear(ball.x,ball.y+8);
-  if(chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<150){ctx.fillStyle='#222';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText('You got a sword, shield and bow!',W/2,40)}
+  if(got){drawGear(ball.x,ball.y+8);drawFx(dt);document.getElementById('btns').style.display='flex'}
+  if(chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<150){ctx.fillStyle='#222';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText('Z/tap 🗡️ sword • X/tap 🏹 bow • hold C/🛡️ shield',W/2,40)}
   requestAnimationFrame(frame);
 }
 resize();
