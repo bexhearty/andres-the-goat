@@ -192,10 +192,14 @@ function inWater(x,y){
   if(Math.abs(x-WW/2)>=75&&Math.abs(y-ry(x))<RW)return true;
   return false;
 }
+const TX=WW/2,TY=440;
+function inTemple(x,y){return x>TX-175&&x<TX+175&&y>TY-175&&y<TY-10&&!(Math.abs(x-TX)<38&&y>TY-130)}
+function blocked(x,y){return inWater(x,y)||inTemple(x,y)}
 const scenery=[];
 (function(){let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
   for(let i=0;i<320;i++){const x=rnd()*WW,y=rnd()*WH;
     if(Math.hypot(x-WW/2,y-WH/2)<260)continue;
+    if(Math.abs(x-TX)<300&&y>TY-330&&y<TY+90)continue;
     if(Math.abs(x-rx(y))<RW+40||Math.abs(y-ry(x))<RW+40)continue;
     scenery.push({k:rnd()<.85?'tree':'rock',x,y,s:.8+rnd()*.6})}
   scenery.sort((a,b)=>a.y-b.y)})();
@@ -246,6 +250,42 @@ function drawWorld(){
   }
   ctx.strokeStyle='#4a3a2a';ctx.lineWidth=14;ctx.strokeRect(0,0,WW,WH);
 }
+function drawTemple(){
+  const x=TX,y=TY;
+  shadow(x+20,y+30,230,26,.3);
+  // steps
+  for(let i=0;i<3;i++){const w=190-i*0,h=14;ctx.fillStyle=['#cfc3a3','#bdb08e','#a99c7a'][i];ctx.fillRect(x-w+i*0-i*12,y+i*14-4,(w+i*12)*2,h);}
+  // body
+  const bg=ctx.createLinearGradient(0,y-170,0,y-10);bg.addColorStop(0,'#d9cca8');bg.addColorStop(1,'#a89a74');
+  ctx.fillStyle=bg;ctx.fillRect(x-170,y-170,340,160);
+  ctx.strokeStyle='rgba(60,45,20,.35)';ctx.lineWidth=2;
+  for(let r=1;r<5;r++){ctx.beginPath();ctx.moveTo(x-170,y-170+r*32);ctx.lineTo(x+170,y-170+r*32);ctx.stroke()}
+  // doorway
+  const dg=ctx.createLinearGradient(0,y-130,0,y-10);dg.addColorStop(0,'#0a0705');dg.addColorStop(1,'#2a1c10');
+  ctx.fillStyle=dg;ctx.beginPath();ctx.moveTo(x-38,y-10);ctx.lineTo(x-38,y-100);ctx.arc(x,y-100,38,Math.PI,0);ctx.lineTo(x+38,y-10);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#ff3030';ctx.beginPath();ctx.arc(x-10,y-70,3,0,7);ctx.arc(x+10,y-70,3,0,7);ctx.fill();
+  // columns
+  for(const cx of [-150,-105,105,150]){
+    const cg=ctx.createLinearGradient(x+cx-12,0,x+cx+12,0);cg.addColorStop(0,'#f1e8cf');cg.addColorStop(.6,'#cdbf9a');cg.addColorStop(1,'#8f8160');
+    ctx.fillStyle=cg;ctx.fillRect(x+cx-11,y-165,22,155);
+    ctx.fillStyle='#e6dcbf';ctx.fillRect(x+cx-16,y-172,32,10);ctx.fillRect(x+cx-16,y-16,32,8);
+  }
+  // torches
+  for(const tx of [-68,68]){
+    ctx.fillStyle='#4a3010';ctx.fillRect(x+tx-3,y-80,6,28);
+    const f=1+Math.sin(tm*14+tx)*.15;
+    ctx.fillStyle='rgba(255,150,30,.25)';ctx.beginPath();ctx.arc(x+tx,y-88,26*f,0,7);ctx.fill();
+    ctx.fillStyle='#ff9a1f';ctx.beginPath();ctx.ellipse(x+tx,y-90,7*f,12*f,0,0,7);ctx.fill();
+    ctx.fillStyle='#ffe066';ctx.beginPath();ctx.ellipse(x+tx,y-87,3.5*f,7*f,0,0,7);ctx.fill();
+  }
+  // roof
+  ctx.fillStyle='#d6c9a4';ctx.fillRect(x-185,y-190,370,20);
+  const rg=ctx.createLinearGradient(0,y-270,0,y-190);rg.addColorStop(0,'#b5533a');rg.addColorStop(1,'#7e2f1f');
+  ctx.fillStyle=rg;ctx.beginPath();ctx.moveTo(x-195,y-190);ctx.lineTo(x,y-275);ctx.lineTo(x+195,y-190);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#4d1a10';ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle='#f2c230';ctx.beginPath();ctx.arc(x,y-215,13,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#222';ctx.font='bold 16px serif';ctx.textAlign='center';ctx.fillText('TEMPLE OF DOOM',x,y-176);
+}
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
@@ -261,16 +301,18 @@ function frame(now){
   if(dx||dy){const l=Math.hypot(dx,dy);face={x:dx/l,y:dy/l}}
   else if(target){const vx=tw.x-ball.x,vy=tw.y-ball.y,d=Math.hypot(vx,vy);if(d>8)face={x:vx/d,y:vy/d}}
   clamp();
-  if(inWater(ball.x,ball.y)){
-    if(!inWater(ball.x,py))ball.y=py;
-    else if(!inWater(px,ball.y))ball.x=px;
+  if(blocked(ball.x,ball.y)){
+    if(!blocked(ball.x,py))ball.y=py;
+    else if(!blocked(px,ball.y))ball.x=px;
     else{ball.x=px;ball.y=py}
   }
   if(Math.hypot(ball.x-px,ball.y-py)>.5)walk+=dt*12;else walk*=.8;
+  if(Math.abs(ball.x-TX)<38&&ball.y<TY-50&&ball.y>TY-125&&hp<3){hp=3;say('The temple healed you! ❤️')}
   cam.x=Math.max(0,Math.min(WW-W,ball.x-W/2));cam.y=Math.max(0,Math.min(WH-H,ball.y-H/2));
   ctx.fillStyle='#5aa84a';ctx.fillRect(0,0,W,H);
   ctx.save();ctx.translate(-cam.x,-cam.y);drawWorld();
   if(!chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<70){chest.open=true;got=true}
+  drawTemple();
   drawChest();
   drawPerson(ball.x,ball.y+8);
   if(got){drawGear(ball.x,ball.y+8);drawFx(dt);document.getElementById('btns').style.display='flex';updateMonster(dt);drawMonster()}
