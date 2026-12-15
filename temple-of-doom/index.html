@@ -22,7 +22,7 @@ function resize(){
   W=window.innerWidth;H=window.innerHeight;
   cv.width=W*dpr;cv.height=H*dpr;
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  if(first){ball.x=W/2;ball.y=H/2}
+  if(first){ball.x=W/2;ball.y=H/2;chest.x=W*0.8;chest.y=H*0.25}
   clamp();
 }
 function clamp(){
@@ -53,6 +53,29 @@ function drawPerson(x,y){
   ctx.moveTo(x,y+10);ctx.lineTo(x-12,y+38);ctx.moveTo(x,y+10);ctx.lineTo(x+12,y+38);
   ctx.stroke();
 }
+let chest={x:0,y:0,open:false},got=false;
+function drawChest(){
+  const x=chest.x,y=chest.y;
+  ctx.lineWidth=3;ctx.strokeStyle='#3b2410';
+  ctx.fillStyle='#a8662a';ctx.fillRect(x-30,y-10,60,34);ctx.strokeRect(x-30,y-10,60,34);
+  ctx.fillStyle='#8a4f1c';
+  if(chest.open){ctx.fillRect(x-30,y-34,60,22);ctx.strokeRect(x-30,y-34,60,22)}
+  else{ctx.fillRect(x-30,y-28,60,18);ctx.strokeRect(x-30,y-28,60,18)}
+  ctx.fillStyle='#f2c230';ctx.fillRect(x-5,y-6,10,12);ctx.strokeRect(x-5,y-6,10,12);
+}
+function drawGear(x,y){
+  ctx.lineCap='round';
+  // sword (right hand)
+  ctx.strokeStyle='#9aa7b3';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(x+18,y-14);ctx.lineTo(x+18,y-60);ctx.stroke();
+  ctx.strokeStyle='#5a3a12';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x+11,y-14);ctx.lineTo(x+25,y-14);ctx.stroke();
+  // shield (left hand)
+  ctx.fillStyle='#2f6fd6';ctx.strokeStyle='#14305f';ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(x-34,y-26);ctx.lineTo(x-12,y-26);ctx.lineTo(x-12,y-6);ctx.lineTo(x-23,y+6);ctx.lineTo(x-34,y-6);ctx.closePath();ctx.fill();ctx.stroke();
+  // bow (on back)
+  ctx.strokeStyle='#7a4a16';ctx.lineWidth=4;ctx.beginPath();ctx.arc(x+4,y-8,34,-1.2,1.2);ctx.stroke();
+  ctx.strokeStyle='#ddd';ctx.lineWidth=1.5;ctx.beginPath();
+  ctx.moveTo(x+4+34*Math.cos(-1.2),y-8+34*Math.sin(-1.2));ctx.lineTo(x+4+34*Math.cos(1.2),y-8+34*Math.sin(1.2));ctx.stroke();
+}
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
@@ -65,7 +88,11 @@ function frame(now){
   }
   clamp();
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  if(!chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<70){chest.open=true;got=true}
+  drawChest();
   drawPerson(ball.x,ball.y+8);
+  if(got)drawGear(ball.x,ball.y+8);
+  if(chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<150){ctx.fillStyle='#222';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText('You got a sword, shield and bow!',W/2,40)}
   requestAnimationFrame(frame);
 }
 resize();
