@@ -65,8 +65,7 @@ function frame(now){
   }
   clamp();
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
-  ctx.beginPath();ctx.arc(ball.x,ball.y,R,0,Math.PI*2);ctx.fillStyle='#222';ctx.fill();
-  drawPerson(W*0.75,H*0.3);
+  drawPerson(ball.x,ball.y+8);
   requestAnimationFrame(frame);
 }
 resize();
