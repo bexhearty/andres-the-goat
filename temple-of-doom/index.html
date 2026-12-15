@@ -17,7 +17,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 <div id="btns"><button id="bS">🗡️</button><button id="bB">🏹</button><button id="bH">🛡️</button></div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-const R=24,SPEED=300;
+const R=24,SPEED=300,WW=2400,WH=1600;
+const cam={x:0,y:0};
 let W=0,H=0,dpr=1;
 const ball={x:0,y:0};
 function resize(){
@@ -26,12 +27,12 @@ function resize(){
   W=window.innerWidth;H=window.innerHeight;
   cv.width=W*dpr;cv.height=H*dpr;
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  if(first){ball.x=W/2;ball.y=H/2;chest.x=W*0.8;chest.y=H*0.25}
+  if(first){ball.x=WW/2;ball.y=WH/2;chest.x=WW/2+380;chest.y=WH/2-220}
   clamp();
 }
 function clamp(){
-  ball.x=Math.max(R,Math.min(W-R,ball.x));
-  ball.y=Math.max(R,Math.min(H-R,ball.y));
+  ball.x=Math.max(R,Math.min(WW-R,ball.x));
+  ball.y=Math.max(R,Math.min(WH-R,ball.y));
 }
 window.addEventListener('resize',resize);
 const keys={};
@@ -107,7 +108,7 @@ function drawFx(dt){
     ctx.strokeStyle='#5a3a12';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(r.x-ux*22,r.y-uy*22);ctx.lineTo(r.x,r.y);ctx.stroke();
     ctx.fillStyle='#777';ctx.beginPath();ctx.arc(r.x,r.y,5,0,7);ctx.fill();
   }
-  arrows=arrows.filter(r=>r.t>0&&r.x>-30&&r.x<W+30&&r.y>-30&&r.y<H+30);
+  arrows=arrows.filter(r=>r.t>0&&r.x>-30&&r.x<WW+30&&r.y>-30&&r.y<WH+30);
   if(guard){
     const sx=x+face.x*40,sy=y+face.y*40;
     ctx.fillStyle='#2f6fd6';ctx.strokeStyle='#14305f';ctx.lineWidth=4;
@@ -116,7 +117,8 @@ function drawFx(dt){
   }
 }
 let mon=null,hp=3,hurt=0,hitCd=0,msg='',msgT=0;
-function spawn(){mon={x:Math.random()<.5?-40:W+40,y:Math.random()*H,hp:3,flash:0}}
+function spawn(){const a=Math.random()*6.28;
+  mon={x:Math.max(40,Math.min(WW-40,ball.x+Math.cos(a)*600)),y:Math.max(40,Math.min(WH-40,ball.y+Math.sin(a)*600)),hp:3,flash:0}}
 function say(t){msg=t;msgT=2}
 function updateMonster(dt){
   if(!got)return;
@@ -131,7 +133,7 @@ function updateMonster(dt){
   if(d<45&&hurt<=0){
     if(guard&&(dx*face.x+dy*face.y)/d>0){mon.x-=dx/d*80;mon.y-=dy/d*80;hurt=.5}
     else{hp--;hurt=1;ball.x+=dx/d*80;ball.y+=dy/d*80;
-      if(hp<=0){hp=3;say('Oh no! Try again!');mon.x=-40}}
+      if(hp<=0){hp=3;say('Oh no! Try again!');spawn()}}
   }
 }
 function drawMonster(){
@@ -151,25 +153,54 @@ function drawHud(){
   ctx.fillText('❤️'.repeat(hp)+'🖤'.repeat(3-hp),12,36);
   if(msgT>0){msgT-=1/60;ctx.fillStyle='#222';ctx.font='bold 26px sans-serif';ctx.textAlign='center';ctx.fillText(msg,W/2,80)}
 }
+const scenery=[];
+(function(){let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+  for(let i=0;i<110;i++){const x=rnd()*WW,y=rnd()*WH;
+    if(Math.hypot(x-WW/2,y-WH/2)<260)continue;
+    scenery.push({k:rnd()<.7?'tree':'rock',x,y,s:.8+rnd()*.6})}})();
+function drawWorld(){
+  ctx.fillStyle='#5aa84a';ctx.fillRect(0,0,WW,WH);
+  ctx.fillStyle='#d8c58a';// stone path
+  ctx.fillRect(WW/2-60,0,120,WH);ctx.fillRect(0,WH/2-60,WW,120);
+  ctx.fillStyle='#c9b378';ctx.fillRect(WW/2-60,WH/2-60,120,120);
+  for(const o of scenery){
+    if(o.x<cam.x-80||o.x>cam.x+W+80||o.y<cam.y-120||o.y>cam.y+H+80)continue;
+    if(Math.abs(o.x-WW/2)<90||Math.abs(o.y-WH/2)<90)continue;
+    if(o.k==='tree'){
+      ctx.fillStyle='#6b4423';ctx.fillRect(o.x-7*o.s,o.y-10*o.s,14*o.s,34*o.s);
+      ctx.fillStyle='#2e7d32';ctx.beginPath();ctx.arc(o.x,o.y-32*o.s,30*o.s,0,7);ctx.fill();
+      ctx.fillStyle='#3a9440';ctx.beginPath();ctx.arc(o.x-8*o.s,o.y-40*o.s,16*o.s,0,7);ctx.fill();
+    }else{
+      ctx.fillStyle='#8d949b';ctx.beginPath();ctx.ellipse(o.x,o.y,26*o.s,18*o.s,0,0,7);ctx.fill();
+      ctx.fillStyle='#a9b0b6';ctx.beginPath();ctx.ellipse(o.x-6*o.s,o.y-5*o.s,12*o.s,7*o.s,0,0,7);ctx.fill();
+    }
+  }
+  ctx.strokeStyle='#4a3a2a';ctx.lineWidth=14;ctx.strokeRect(0,0,WW,WH);
+}
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   let dx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
   let dy=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
   if(dx||dy){const l=Math.hypot(dx,dy);ball.x+=dx/l*SPEED*dt;ball.y+=dy/l*SPEED*dt}
+  const tw=target&&{x:target.x+cam.x,y:target.y+cam.y};
   if(target){
-    const vx=target.x-ball.x,vy=target.y-ball.y,d=Math.hypot(vx,vy),s=SPEED*1.5*dt;
-    if(d<=s){ball.x=target.x;ball.y=target.y}else{ball.x+=vx/d*s;ball.y+=vy/d*s}
+    const vx=tw.x-ball.x,vy=target.y-ball.y,d=Math.hypot(vx,vy),s=SPEED*1.5*dt;
+    if(d<=s){ball.x=tw.x;ball.y=tw.y}else{ball.x+=vx/d*s;ball.y+=vy/d*s}
   }
   if(dx||dy){const l=Math.hypot(dx,dy);face={x:dx/l,y:dy/l}}
-  else if(target){const vx=target.x-ball.x,vy=target.y-ball.y,d=Math.hypot(vx,vy);if(d>8)face={x:vx/d,y:vy/d}}
+  else if(target){const vx=tw.x-ball.x,vy=tw.y-ball.y,d=Math.hypot(vx,vy);if(d>8)face={x:vx/d,y:vy/d}}
   clamp();
-  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  cam.x=Math.max(0,Math.min(WW-W,ball.x-W/2));cam.y=Math.max(0,Math.min(WH-H,ball.y-H/2));
+  ctx.fillStyle='#5aa84a';ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.translate(-cam.x,-cam.y);drawWorld();
   if(!chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<70){chest.open=true;got=true}
   drawChest();
   drawPerson(ball.x,ball.y+8);
-  if(got){drawGear(ball.x,ball.y+8);drawFx(dt);document.getElementById('btns').style.display='flex';updateMonster(dt);drawMonster();drawHud()}
-  if(chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<150){ctx.fillStyle='#222';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText('Z/tap 🗡️ sword • X/tap 🏹 bow • hold C/🛡️ shield',W/2,40)}
+  if(got){drawGear(ball.x,ball.y+8);drawFx(dt);document.getElementById('btns').style.display='flex';updateMonster(dt);drawMonster()}
+  ctx.restore();
+  if(got)drawHud();
+  if(chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<150){ctx.fillStyle='#fff';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText('Z/tap 🗡️ sword • X/tap 🏹 bow • hold C/🛡️ shield',W/2,40)}
   requestAnimationFrame(frame);
 }
 resize();
