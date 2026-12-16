@@ -31,6 +31,7 @@ function resize(){
   clamp();
 }
 function clamp(){
+  if(!inside)return;
   ball.x=Math.max(R,Math.min(WW-R,ball.x));
   ball.y=Math.max(R,Math.min(WH-R,ball.y));
 }
@@ -142,7 +143,7 @@ function drawFx(dt){
     ctx.strokeStyle='#5a3a12';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(r.x-ux*22,r.y-uy*22);ctx.lineTo(r.x,r.y);ctx.stroke();
     ctx.fillStyle='#777';ctx.beginPath();ctx.arc(r.x,r.y,5,0,7);ctx.fill();
   }
-  arrows=arrows.filter(r=>r.t>0&&r.x>-30&&r.x<WW+30&&r.y>-30&&r.y<WH+30);
+  arrows=arrows.filter(r=>r.t>0);
   if(guard){
     const sx=x+face.x*40,sy=y+face.y*40;
     ctx.fillStyle='#2f6fd6';ctx.strokeStyle='#14305f';ctx.lineWidth=4;
@@ -152,12 +153,13 @@ function drawFx(dt){
 }
 let mon=null,hp=3,hurt=0,hitCd=0,msg='',msgT=0;
 function spawn(){const a=Math.random()*6.28;
-  mon={x:Math.max(40,Math.min(WW-40,ball.x+Math.cos(a)*600)),y:Math.max(40,Math.min(WH-40,ball.y+Math.sin(a)*600)),hp:3,flash:0}}
+  mon={x:ball.x+Math.cos(a)*600,y:ball.y+Math.sin(a)*600,hp:3,flash:0}}
 function say(t){msg=t;msgT=2}
 function updateMonster(dt){
   if(!got)return;
   if(!mon){spawn();return}
   const dx=ball.x-mon.x,dy=ball.y-mon.y,d=Math.hypot(dx,dy)||1;
+  if(d>1400){spawn();return}
   mon.x+=dx/d*95*dt;mon.y+=dy/d*95*dt;
   mon.flash-=dt;hurt-=dt;hitCd-=dt;
   const dmg=()=>{mon.hp--;mon.flash=.2;mon.x-=dx/d*50;mon.y-=dy/d*50;
@@ -312,9 +314,10 @@ const stoneTex=mkTex(96,48,(g,w,h)=>{g.fillStyle='#cdbf9a';g.fillRect(0,0,w,h);l
 const patches=[];
 const RW=45;
 const rx=y=>700+Math.sin(y/180)*50, ry=x=>1300+Math.sin(x/200)*40;
+const bd=(v,c)=>Math.abs((((v-c+400)%800)+800)%800-400);
 function inWater(x,y){
-  if(Math.abs(y-WH/2)>=75&&Math.abs(x-rx(y))<RW)return true;
-  if(Math.abs(x-WW/2)>=75&&Math.abs(y-ry(x))<RW)return true;
+  if(bd(y,800)>=75&&Math.abs(x-rx(y))<RW)return true;
+  if(bd(x,1200)>=75&&Math.abs(y-ry(x))<RW)return true;
   return false;
 }
 const TX=WW/2,TY=440;
@@ -383,60 +386,69 @@ function drawCrown(x,y,k){
   ctx.beginPath();ctx.moveTo(x-12*k,y);ctx.lineTo(x-12*k,y-12*k);ctx.lineTo(x-6*k,y-6*k);ctx.lineTo(x,y-15*k);ctx.lineTo(x+6*k,y-6*k);ctx.lineTo(x+12*k,y-12*k);ctx.lineTo(x+12*k,y);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.fillStyle='#d62828';ctx.beginPath();ctx.arc(x,y-5*k,2.2*k,0,7);ctx.fill();
 }
-const scenery=[];
-(function(){let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
-  for(let i=0;i<320;i++){const x=rnd()*WW,y=rnd()*WH;
-    if(Math.hypot(x-WW/2,y-WH/2)<260)continue;
+const chunks=new Map(),CH=400;
+function getChunk(cx,cy){
+  const key=cx+','+cy;let c=chunks.get(key);if(c)return c;
+  let r=(((cx*73856093)^(cy*19349663))>>>0)%2147483646+1;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+  c={objs:[],pat:[]};const n=8+Math.floor(rnd()*7);
+  for(let i=0;i<n;i++){const x=cx*CH+rnd()*CH,y=cy*CH+rnd()*CH;
+    const q=rnd(),k=q<.45?'tree':q<.7?'pine':q<.82?'bush':q<.9?'rock':'flowers';
+    const lv=[];for(let m=0;m<9;m++){const a=rnd()*6.28,d=rnd();lv.push({dx:Math.cos(a)*d*26,dy:Math.sin(a)*d*18,r:13+rnd()*9,sh:rnd()})}
+    const o={k,x,y,s:.8+rnd()*.6,lv,ph:rnd()*6};
+    if(Math.hypot(x-1200,y-800)<260)continue;
     if(Math.abs(x-TX)<300&&y>TY-330&&y<TY+90)continue;
     if(Math.abs(x-rx(y))<RW+40||Math.abs(y-ry(x))<RW+40)continue;
-    const q=rnd(),k=q<.45?'tree':q<.7?'pine':q<.82?'bush':q<.9?'rock':'flowers';
-    const lv=[];for(let n=0;n<9;n++){const a=rnd()*6.28,d=rnd();lv.push({dx:Math.cos(a)*d*26,dy:Math.sin(a)*d*18,r:13+rnd()*9,sh:rnd()})}
-    scenery.push({k,x,y,s:.8+rnd()*.6,lv,ph:rnd()*6})}
-  for(let i=0;i<70;i++)patches.push({x:rnd()*WW,y:rnd()*WH,r:70+rnd()*160,d:rnd()<.55})
-  scenery.sort((a,b)=>a.y-b.y)})();
+    if(Math.abs(x-1200)<90||Math.abs(y-800)<90)continue;
+    c.objs.push(o)}
+  for(let i=0;i<2;i++)c.pat.push({x:cx*CH+rnd()*CH,y:cy*CH+rnd()*CH,r:70+rnd()*160,d:rnd()<.55});
+  if(chunks.size>600)chunks.clear();
+  chunks.set(key,c);return c}
 function drawWorld(){
-  ctx.fillStyle=ctx.createPattern(grass,'repeat');ctx.fillRect(0,0,WW,WH);
-  for(const q of patches){
-    if(q.x<cam.x-q.r||q.x>cam.x+W+q.r||q.y<cam.y-q.r||q.y>cam.y+H+q.r)continue;
+  const CX=1200,CY=800,x0=cam.x-60,x1=cam.x+W+60,y0=cam.y-160,y1=cam.y+H+60;
+  ctx.fillStyle=ctx.createPattern(grass,'repeat');ctx.fillRect(x0,y0,x1-x0,y1-y0);
+  const objs=[],pats=[];
+  for(let cx=Math.floor((x0-100)/CH);cx<=Math.floor((x1+100)/CH);cx++)for(let cy=Math.floor((y0-100)/CH);cy<=Math.floor((y1+100)/CH);cy++){
+    const c=getChunk(cx,cy);for(const o of c.objs)objs.push(o);for(const q of c.pat)pats.push(q)}
+  objs.sort((a,b)=>a.y-b.y);
+  for(const q of pats){
     const g=ctx.createRadialGradient(q.x,q.y,0,q.x,q.y,q.r);g.addColorStop(0,q.d?'rgba(20,70,20,.28)':'rgba(190,230,110,.22)');g.addColorStop(1,'rgba(0,0,0,0)');
     ctx.fillStyle=g;ctx.fillRect(q.x-q.r,q.y-q.r,q.r*2,q.r*2)}
-  // cobble paths
   ctx.fillStyle=ctx.createPattern(pathTex,'repeat');
-  ctx.fillRect(WW/2-60,0,120,WH);ctx.fillRect(0,WH/2-60,WW,120);
+  ctx.fillRect(CX-60,y0,120,y1-y0);ctx.fillRect(x0,CY-60,x1-x0,120);
   ctx.strokeStyle='rgba(40,30,10,.55)';ctx.lineWidth=4;ctx.beginPath();
-  for(const sx of[-60,60]){ctx.moveTo(WW/2+sx,0);ctx.lineTo(WW/2+sx,WH/2-60);ctx.moveTo(WW/2+sx,WH/2+60);ctx.lineTo(WW/2+sx,WH);
-    ctx.moveTo(0,WH/2+sx);ctx.lineTo(WW/2-60,WH/2+sx);ctx.moveTo(WW/2+60,WH/2+sx);ctx.lineTo(WW,WH/2+sx)}
+  for(const sx of[-60,60]){ctx.moveTo(CX+sx,y0);ctx.lineTo(CX+sx,CY-60);ctx.moveTo(CX+sx,CY+60);ctx.lineTo(CX+sx,y1);
+    ctx.moveTo(x0,CY+sx);ctx.lineTo(CX-60,CY+sx);ctx.moveTo(CX+60,CY+sx);ctx.lineTo(x1,CY+sx)}
   ctx.stroke();
-  // rivers
-  const river=(w,c)=>{ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();for(let y=0;y<=WH;y+=20)y?ctx.lineTo(rx(y),y):ctx.moveTo(rx(y),y);ctx.stroke();
-    ctx.beginPath();for(let x=0;x<=WW;x+=20)x?ctx.lineTo(x,ry(x)):ctx.moveTo(x,ry(x));ctx.stroke()};
+  const ya=Math.floor(y0/20)*20,xa=Math.floor(x0/20)*20;
+  const river=(w,c)=>{ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();for(let y=ya,i=0;y<=y1;y+=20,i++)i?ctx.lineTo(rx(y),y):ctx.moveTo(rx(y),y);ctx.stroke();
+    ctx.beginPath();for(let x=xa,i=0;x<=x1;x+=20,i++)i?ctx.lineTo(x,ry(x)):ctx.moveTo(x,ry(x));ctx.stroke()};
   ctx.lineCap='butt';ctx.lineJoin='round';
   river(RW*2+26,'#6f5d38');river(RW*2+14,'#bba670');
   river(RW*2,'#123f75');river(RW*1.6,'#1f6bb5');river(RW*1.1,'#3f94d8');river(RW*.5,'#6cb8ee');
   ctx.lineCap='round';
-  for(let k=0;k<16;k++){
-    const off=((tm*22+k*130)%WH),o=((k*37)%60)-30,a=.15+.3*Math.abs(Math.sin(tm+k));
-    ctx.strokeStyle='rgba(255,255,255,'+a+')';ctx.lineWidth=2+(k%3);
-    ctx.beginPath();ctx.moveTo(rx(off)+o-9,off);ctx.quadraticCurveTo(rx(off)+o,off-3,rx(off)+o+9,off);ctx.stroke();
-    const ox=((tm*22+k*170)%WW);
+  for(let n=Math.floor(y0/130);n<=Math.ceil(y1/130);n++){
+    const yy=n*130+((tm*22)%130),o=(((n*37)%60)+60)%60-30,a=.15+.3*Math.abs(Math.sin(tm+n));
+    ctx.strokeStyle='rgba(255,255,255,'+a+')';ctx.lineWidth=2+((n%3)+3)%3;
+    ctx.beginPath();ctx.moveTo(rx(yy)+o-9,yy);ctx.quadraticCurveTo(rx(yy)+o,yy-3,rx(yy)+o+9,yy);ctx.stroke()}
+  for(let n=Math.floor(x0/170);n<=Math.ceil(x1/170);n++){
+    const ox=n*170+((tm*22)%170),o=(((n*37)%60)+60)%60-30,a=.15+.3*Math.abs(Math.sin(tm+n));
+    ctx.strokeStyle='rgba(255,255,255,'+a+')';ctx.lineWidth=2+((n%3)+3)%3;
     ctx.beginPath();ctx.moveTo(ox,ry(ox)+o-9);ctx.quadraticCurveTo(ox+4,ry(ox)+o,ox,ry(ox)+o+9);ctx.stroke()}
-  // lily pads
-  for(let k=0;k<10;k++){const y=120+k*150,px=rx(y)+((k*53)%50)-25;if(Math.abs(y-WH/2)<110)continue;
+  for(let n=Math.floor(y0/150);n<=Math.ceil(y1/150);n++){const y=n*150,px=rx(y)+(((n*53)%50)+50)%50-25;if(bd(y,800)<110)continue;
     ctx.fillStyle='#2f8f3a';ctx.beginPath();ctx.moveTo(px,y);ctx.arc(px,y,11,.4,6);ctx.closePath();ctx.fill();
-    if(k%3==0){ctx.fillStyle='#ffb3d1';ctx.beginPath();ctx.arc(px+1,y-1,4,0,7);ctx.fill()}}
+    if(((n%3)+3)%3===0){ctx.fillStyle='#ffb3d1';ctx.beginPath();ctx.arc(px+1,y-1,4,0,7);ctx.fill()}}
   ctx.lineCap='butt';
-  // bridges
-  const bx=rx(WH/2),by=ry(WW/2);
-  for(let i=-75;i<75;i+=10){ctx.fillStyle=i%20?'#9b6b32':'#8a5a28';ctx.fillRect(bx+i,WH/2-62,9,124)}
-  for(let i=-75;i<75;i+=10){ctx.fillStyle=i%20?'#9b6b32':'#8a5a28';ctx.fillRect(WW/2-62,by+i,124,9)}
-  ctx.strokeStyle='#4a2e12';ctx.lineWidth=5;
-  ctx.beginPath();ctx.moveTo(bx-75,WH/2-62);ctx.lineTo(bx+75,WH/2-62);ctx.moveTo(bx-75,WH/2+62);ctx.lineTo(bx+75,WH/2+62);
-  ctx.moveTo(WW/2-62,by-75);ctx.lineTo(WW/2-62,by+75);ctx.moveTo(WW/2+62,by-75);ctx.lineTo(WW/2+62,by+75);ctx.stroke();
-  ctx.fillStyle='#3a220c';for(let i=-75;i<=75;i+=50){ctx.fillRect(bx+i-4,WH/2-68,8,12);ctx.fillRect(bx+i-4,WH/2+56,8,12);ctx.fillRect(WW/2-68,by+i-4,12,8);ctx.fillRect(WW/2+56,by+i-4,12,8)}
-  // scenery
-  for(const o of scenery){
-    if(o.x<cam.x-90||o.x>cam.x+W+90||o.y<cam.y-150||o.y>cam.y+H+90)continue;
-    if(Math.abs(o.x-WW/2)<90||Math.abs(o.y-WH/2)<90)continue;
+  const bridge=(c,vert)=>{
+    const bx=vert?rx(c):c,by=vert?c:ry(c);
+    for(let i=-75;i<75;i+=10){ctx.fillStyle=i%20?'#9b6b32':'#8a5a28';vert?ctx.fillRect(bx+i,by-75,9,150):ctx.fillRect(bx-75,by+i,150,9)}
+    ctx.strokeStyle='#4a2e12';ctx.lineWidth=5;ctx.beginPath();
+    if(vert){ctx.moveTo(bx-75,by-75);ctx.lineTo(bx+75,by-75);ctx.moveTo(bx-75,by+75);ctx.lineTo(bx+75,by+75)}
+    else{ctx.moveTo(bx-75,by-75);ctx.lineTo(bx-75,by+75);ctx.moveTo(bx+75,by-75);ctx.lineTo(bx+75,by+75)}
+    ctx.stroke();ctx.fillStyle='#3a220c';
+    for(let i=-75;i<=75;i+=50){if(vert){ctx.fillRect(bx+i-4,by-81,8,12);ctx.fillRect(bx+i-4,by+69,8,12)}else{ctx.fillRect(bx-81,by+i-4,12,8);ctx.fillRect(bx+69,by+i-4,12,8)}}};
+  for(let k=Math.ceil((y0-100-CY)/800);k<=Math.floor((y1+100-CY)/800);k++)bridge(CY+k*800,true);
+  for(let k=Math.ceil((x0-100-CX)/800);k<=Math.floor((x1+100-CX)/800);k++)bridge(CX+k*800,false);
+  for(const o of objs){
     const k=o.s,sw=Math.sin(tm*1.3+o.ph)*2.5*k;
     if(o.k==='tree'){
       shadow(o.x+16*k,o.y+22*k,40*k,12*k,.3);
@@ -467,7 +479,6 @@ function drawWorld(){
       ctx.fillStyle='rgba(70,140,50,.6)';ctx.beginPath();ctx.ellipse(o.x-6*k,o.y-12*k,12*k,4*k,0,0,7);ctx.fill();
     }
   }
-  ctx.strokeStyle='#4a3a2a';ctx.lineWidth=14;ctx.strokeRect(0,0,WW,WH);
 }
 function drawTemple(){
   const x=TX,y=TY;
@@ -554,7 +565,8 @@ function frame(now){
   if(!inside&&Math.abs(ball.x-TX)<38&&ball.y<TY-50&&ball.y>TY-125){enter();if(hp<3){hp=3;say('The temple healed you! ❤️')}else say('You are inside the temple!')}
   else if(inside&&ball.y>IH-45&&Math.abs(ball.x-IW/2)<60)leave();
   else if(inside&&!crown&&Math.hypot(ball.x-500,ball.y-228)<60){crown=true;say('You found the golden crown! 👑')}
-  cam.x=WW<=W?(WW-W)/2:Math.max(0,Math.min(WW-W,ball.x-W/2));cam.y=WH<=H?(WH-H)/2:Math.max(0,Math.min(WH-H,ball.y-H/2));
+  if(!inside){cam.x=ball.x-W/2;cam.y=ball.y-H/2}
+  else{cam.x=WW<=W?(WW-W)/2:Math.max(0,Math.min(WW-W,ball.x-W/2));cam.y=WH<=H?(WH-H)/2:Math.max(0,Math.min(WH-H,ball.y-H/2))}
   ctx.fillStyle='#5aa84a';ctx.fillRect(0,0,W,H);
   ctx.save();ctx.translate(-cam.x,-cam.y);if(inside)ctx.clearRect(-9999,-9999,19999,19999),ctx.fillStyle='#0b0907',ctx.fillRect(cam.x-20,cam.y-20,W+40,H+40);else drawWorld();
   if(!inside&&!chest.open&&Math.hypot(ball.x-chest.x,ball.y-chest.y)<70){chest.open=true;got=true}
